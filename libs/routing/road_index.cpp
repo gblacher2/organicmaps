@@ -7,13 +7,10 @@
 
 namespace routing
 {
-std::vector<uint32_t> RoadIndex::Build(Entries entries)
+void RoadIndex::Build(Entries entries)
 {
-  std::vector<uint32_t> order;
   {
     // The vehicle filter can deliver points of the same road out of order.
-    // The iteration order of this map gives the order of the points in a joint (see JointIndex::Build),
-    // which decides between turns of equal cost.
     std::unordered_map<uint32_t, uint32_t> lastPoints;
     uint64_t featureCount = 0;
     for (auto const & entry : entries)
@@ -34,13 +31,9 @@ std::vector<uint32_t> RoadIndex::Build(Entries entries)
     CHECK_LESS_OR_EQUAL(slots, std::numeric_limits<uint32_t>::max(), ());
     succinct::rs_bit_vector(&features).swap(m_features);
 
-    order.reserve(lastPoints.size());
     m_offsets.assign(lastPoints.size() + 1, 0);
     for (auto const & [featureId, last] : lastPoints)
-    {
-      order.push_back(featureId);
       m_offsets[m_features.rank(featureId) + 1] = last + 1;
-    }
   }
 
   std::partial_sum(m_offsets.begin(), m_offsets.end(), m_offsets.begin());
@@ -61,6 +54,5 @@ std::vector<uint32_t> RoadIndex::Build(Entries entries)
     ASSERT_NOT_EQUAL(joint, Joint::kInvalidId, ());
     m_jointIds[m_joints.rank(getPos(point))] = joint;
   }
-  return order;
 }
 }  // namespace routing
