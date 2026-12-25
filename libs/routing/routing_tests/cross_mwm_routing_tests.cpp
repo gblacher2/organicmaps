@@ -81,6 +81,7 @@ public:
 
   /// Called when the router looks for the neighbors of a map.
   std::function<void()> m_onNeighborsLookup;
+  m2::PointD m_startDirection = m2::PointD::Zero();
   bool m_needAlternatives = false;
 
   CrossMwmMaps()
@@ -163,7 +164,8 @@ public:
       return m_rects.at(name);
     }, m_ids, m_tree, m_traffic, m_dataSource);
 
-    return router.CalculateRoute(checkpoints, {}, false /* adjustToPrevRoute */, m_needAlternatives, delegate, result);
+    return router.CalculateRoute(checkpoints, m_startDirection, false /* adjustToPrevRoute */, m_needAlternatives,
+                                 delegate, result);
   }
 
   RouterResultCode Calculate(ms::LatLon const & start, ms::LatLon const & finish, RouterDelegate const & delegate,
@@ -369,6 +371,15 @@ UNIT_CLASS_TEST(CrossMwmMaps, OverlappedBorderSegments)
   BuildMap("East", {border2, {12, {{1, 4.2}, {1, 5.5}}}}, {{2, {true}}});
 
   TEST_EQUAL(Calculate({1, 5.4}, {1, 0.6}, RouterDelegate(RoutingOptions()), 543'000.0), RouterResultCode::NoError, ());
+}
+
+// The start is on the segment, which crosses the border. This segment is in both maps, but only one of them is taken
+// for the start with a direction.
+UNIT_CLASS_TEST(CrossMwmFixture, StartOnBorderSegment)
+{
+  m_startDirection = {-1, 0};
+  TEST_EQUAL(CrossMwmMaps::Calculate({1, 4.05}, {1, 0.6}, RouterDelegate(RoutingOptions()), 384'000.0),
+             RouterResultCode::NoError, ());
 }
 
 // The stages of the route build take 15%, 55% and 30% of the progress. The search of the leaps and every leg take
