@@ -56,6 +56,7 @@
 #include <iterator>
 #include <map>
 #include <optional>
+#include <span>
 
 namespace routing
 {
@@ -1818,10 +1819,6 @@ RouterResultCode IndexRouter::ProcessLeapsJoints(std::vector<Segment> const & in
 
   WorldGraph & worldGraph = starter.GetGraph();
 
-  // For all leaps except the first leap which connects start to mwm exit in LeapsOnly mode we need
-  // to drop first segment of the leap because we already have its twin from the previous mwm.
-  bool dropFirstSegment = false;
-
   // While route building in LeapOnly mode we estimate start to mwm exit distance. This estimation may
   // be incorrect and it causes appearance of unneeded loops: route goes from start to wrongly selected mwm exit,
   // then we have small unneeded leap in other mwm which returns us to start mwm, then we have leap in start mwm
@@ -1873,27 +1870,27 @@ RouterResultCode IndexRouter::ProcessLeapsJoints(std::vector<Segment> const & in
         return calculator.Calc(input[start], input[end], progress, contribCoef);
       };
 
-      std::vector<std::vector<Segment>> paths;
-      size_t prevStart = std::numeric_limits<size_t>::max();
+      // The views of the cached legs, |calculator| keeps them.
+      std::vector<std::span<Segment const>> paths;
       auto const tryBuildRoute = [&](size_t start, size_t end, WorldGraphMode mode)
       {
         auto const * res = runAStarAlgorithm(start, end, mode);
         if (res)
         {
-          auto const & subroute = res->m_path;
-          CHECK(!subroute.empty(), ());
-
-          /// @todo How it's possible when prevStart == start ?
-          if (start == prevStart && !paths.empty())
-            paths.pop_back();
-
-          auto begIter = subroute.cbegin();
-          if (dropFirstSegment)
-            ++begIter;
-          paths.emplace_back(begIter, subroute.cend());
-
-          dropFirstSegment = true;
-          prevStart = start;
+          // Drop the segments of a leg which we already have from the previous mwm: up to the twin of its exit. The
+          // enter can be also an adjacent segment of the same road, see CrossMwmConnector::GetTransition(). It's
+          // after the exit, then nothing is dropped, or before it, if the road is passed backward.
+          std::span<Segment const> path = res->m_path;
+          if (start > 0)
+          {
+            Segment const & enter = input[start];
+            Segment const twin(enter.GetMwmId(), enter.GetFeatureId(), input[start - 1].GetSegmentIdx(),
+                               enter.IsForward());
+            auto const last = path.begin() + std::min<size_t>(path.size(), 2);
+            if (auto const it = std::find(path.begin(), last, twin); it != last)
+              path = path.subspan(it - path.begin() + 1);
+          }
+          paths.push_back(path);
         }
         else
         {
@@ -1944,10 +1941,10 @@ RouterResultCode IndexRouter::ProcessLeapsJoints(std::vector<Segment> const & in
 
           if (prev > 0)
           {
+            // Replace the previous leg.
             prev = lastPrev;
             currentWeight = lastWeight;
-            if (prev == 0)
-              dropFirstSegment = false;
+            paths.pop_back();
           }
 
           if (next + 2 > finishLeapStart)
