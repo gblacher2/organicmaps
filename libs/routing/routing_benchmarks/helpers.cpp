@@ -86,24 +86,8 @@ RoutingTest::RoutingTest(routing::IRoadGraph::Mode mode, routing::VehicleType ty
 
 void RoutingTest::TestRouters(m2::PointD const & startPos, m2::PointD const & finalPos)
 {
-  // Find route by A*-bidirectional algorithm.
-  routing::Route routeFoundByAstarBidirectional;
-  {
-    auto router = CreateRouter("test-astar-bidirectional");
-    TestRouter(*router, startPos, finalPos, routeFoundByAstarBidirectional);
-  }
-
-  // Find route by A* algorithm.
-  routing::Route routeFoundByAstar;
-  {
-    auto router = CreateRouter("test-astar");
-    TestRouter(*router, startPos, finalPos, routeFoundByAstar);
-  }
-
-  double constexpr kEpsilon = 1e-6;
-  TEST(AlmostEqualAbs(routeFoundByAstar.GetTotalDistanceMeters(),
-                      routeFoundByAstarBidirectional.GetTotalDistanceMeters(), kEpsilon),
-       ());
+  routing::Route route;
+  TestRouter(*CreateRouter(), startPos, finalPos, route);
 }
 
 void RoutingTest::TestTwoPointsOnFeature(m2::PointD const & startPos, m2::PointD const & finalPos)
@@ -123,7 +107,7 @@ void RoutingTest::TestTwoPointsOnFeature(m2::PointD const & startPos, m2::PointD
   TestRouters(startPosOnFeature, finalPosOnFeature);
 }
 
-std::unique_ptr<routing::IRouter> RoutingTest::CreateRouter(std::string const & name)
+std::unique_ptr<routing::IRouter> RoutingTest::CreateRouter()
 {
   return integration::CreateVehicleRouter(m_dataSource, *m_cig, m_trafficCache, m_numMwmIds, m_type);
 }
