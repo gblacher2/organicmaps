@@ -42,9 +42,10 @@ private:
 class AStarProgress
 {
 public:
-  static double const kMaxPercent;
+  static double constexpr kMaxPercent = 99.0;
 
-  AStarProgress();
+  /// \param begin, end The range of percents, e.g. the active route and the alternative one take a half each.
+  explicit AStarProgress(double begin = 0.0, double end = kMaxPercent);
   ~AStarProgress();
 
   /// \returns the last percent, if it has grown enough since the previous returned one to be shown to the user.
@@ -60,8 +61,9 @@ private:
   void UpdateLastPercent(double lastSubProgressValue);
 
   // These values are in range: [0, kMaxPercent].
-  double m_lastPercentValue = 0.0;
-  double m_reportedPercentValue = 0.0;
+  double m_beginPercentValue;
+  double m_lastPercentValue;
+  double m_reportedPercentValue;
 
   std::list<AStarSubProgress> m_subProgresses;
 };

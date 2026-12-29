@@ -318,11 +318,16 @@ std::vector<float> CollectProgress(std::function<RouterResultCode(RouterDelegate
   return progress;
 }
 
-// The way from West to East and back, so an alternative route is calculated too.
-UNIT_CLASS_TEST(CrossMwmFixture, CancelOnProgress)
+/// The way from West to East and back, so an alternative route can be calculated too.
+Checkpoints GetWayBackCheckpoints()
 {
   auto const start = mercator::FromLatLon(1, 0.6), middle = mercator::FromLatLon(1, 5.4);
-  Checkpoints const checkpoints({start, middle, start});
+  return Checkpoints({start, middle, start});
+}
+
+UNIT_CLASS_TEST(CrossMwmFixture, CancelOnProgress)
+{
+  auto const checkpoints = GetWayBackCheckpoints();
   m_needAlternatives = true;
 
   auto const progress = CollectProgress([&](RouterDelegate const & delegate)
@@ -345,6 +350,36 @@ UNIT_CLASS_TEST(CrossMwmFixture, CancelOnProgress)
     auto const code = CrossMwmMaps::Calculate(checkpoints, delegate, result);
     TEST_EQUAL(code, RouterResultCode::Cancelled, (i, progress));
   }
+}
+
+// The way to the first checkpoint is passed, so it's not counted in the progress.
+UNIT_CLASS_TEST(CrossMwmFixture, ProgressOfRebuild)
+{
+  auto checkpoints = GetWayBackCheckpoints();
+  checkpoints.PassNextPoint();
+
+  auto const progress = CollectProgress([&](RouterDelegate const & delegate)
+  {
+    RoutesResult result;
+    return CrossMwmMaps::Calculate(checkpoints, delegate, result);
+  });
+  TEST_ALMOST_EQUAL_ABS(double(progress.back()), AStarProgress::kMaxPercent, 0.01, (progress));
+}
+
+// The alternative route continues the progress of the active one.
+UNIT_CLASS_TEST(CrossMwmFixture, ProgressOfAlternative)
+{
+  m_needAlternatives = true;
+
+  auto const progress = CollectProgress([&](RouterDelegate const & delegate)
+  {
+    RoutesResult result;
+    return CrossMwmMaps::Calculate(GetWayBackCheckpoints(), delegate, result);
+  });
+  TEST(std::ranges::is_sorted(progress), (progress));
+  TEST(std::ranges::any_of(progress, [](double p) { return AlmostEqualAbs(p, AStarProgress::kMaxPercent / 2, 0.01); }),
+       (progress));
+  TEST_ALMOST_EQUAL_ABS(double(progress.back()), AStarProgress::kMaxPercent, 0.01, (progress));
 }
 
 // The first two candidates are rejected: the start is connected with the last border road only.
