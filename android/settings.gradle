@@ -1,3 +1,5 @@
+import java.nio.file.Files
+
 pluginManagement {
     repositories {
         google()
@@ -28,28 +30,30 @@ dependencyResolutionManagement {
 }
 rootProject.name = 'Organic Maps'
 
-include ':app'
+static boolean hasGradleScript(File directory, String name) {
+    ['.gradle', '.gradle.kts'].any { new File(directory, name + it).isFile() }
+}
 
-include ':libs:api'
-include ':libs:branding'
-include ':libs:car'
-include ':libs:downloader'
-include ':libs:googleassistant'
-include ':libs:routing'
-include ':libs:utils'
-include ':libs:wear-protocol'
-include ':libs:wear-protocol-gms'
+void discoverProjects(File directory, String parentPath) {
+    def entries = directory.listFiles()
+    if (entries == null)
+        throw new GradleException("Cannot list directory for Gradle project discovery: ${directory}")
 
-include ':wear'
+    for (final File child : entries.sort { it.name }) {
+        if (child.name.startsWith('.') || child.name in ['build', 'buildSrc', 'nativeOutputs', 'src'] ||
+            Files.isSymbolicLink(child.toPath()) || !child.isDirectory())
+            continue
 
-include ':sdk'
-include ':sdk:car'
-include ':sdk:location:core'
-include ':sdk:location:gms:google'
-include ':sdk:location:gms:foss'
-include ':sdk:wear:core'
-include ':sdk:wear:gms'
-include ':sdk:maps:world'
-include ':sdk:widgets:lanes'
-include ':sdk:widgets:speedlimit'
-include ':sdk:widgets:speedlimit:demo'
+        // A nested settings file marks a separate build, not a subproject.
+        if (hasGradleScript(child, 'settings'))
+            continue
+
+        final String path = "${parentPath}:${child.name}"
+        if (hasGradleScript(child, 'build'))
+            include(path)
+
+        discoverProjects(child, path)
+    }
+}
+
+discoverProjects(settingsDir, '')
