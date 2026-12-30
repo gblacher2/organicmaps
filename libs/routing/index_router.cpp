@@ -1133,18 +1133,11 @@ std::vector<LeapsCandidate> TakeCandidates(IndexGraphStarter const & starter, st
   for (auto & r : routes)
   {
     Segment const * be[] = {&r.m_path[1], &r.m_path[r.m_path.size() - 2]};
+    // Both ends are checked always: a border road is counted once in its category at its end.
     bool isCandidate = false;
-    for (uint8_t idx = 0; idx < 2 && !isCandidate; ++idx)
-    {
+    for (uint8_t idx = 0; idx < 2; ++idx)
       if (keys[idx].insert(be[idx]->GetFeatureId()).second && checkers[idx](*be[idx]))
-      {
-        uint8_t const nextIdx = (idx + 1) % 2;
-        keys[nextIdx].insert(be[nextIdx]->GetFeatureId());
-        checkers[nextIdx](*be[nextIdx]);
-
         isCandidate = true;
-      }
-    }
     (isCandidate ? candidates : others).push_back(std::move(r));
   }
   routes = std::move(others);
